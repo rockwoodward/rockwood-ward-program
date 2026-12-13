@@ -1,0 +1,13 @@
+{
+  "name": "rockwood-ward-program",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "WARD_KV" }
+  ]
+}
