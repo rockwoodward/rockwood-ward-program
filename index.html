@@ -188,291 +188,31 @@ textarea{min-height:90px;resize:vertical}
    schedule "Time | Meeting".
    ============================================================ */
 const PUBLISHED = {
-  ward: "Maple Grove Ward",
-  stake: "Riverside Utah Stake",
-  date: "2026-12-13",
-  theme: "",
-  presiding: "Bishop Daniel Carter",
-  conducting: "Brother Michael Reyes",
-  chorister: "Sister Anna Lewis",
-  organist: "Sister Ruth Nguyen",
-  openingHymn: "2 | The Spirit of God",
-  invocation: "Sister Emily Park",
-  business: "Release and sustaining of ward members, and other ward business.",
-  sacramentHymn: "169 | As Now We Take the Sacrament",
-  middleType: "Intermediate hymn",
-  middle: "86 | How Great Thou Art",
-  middlePerformer: "",
-  meetingType: "auto",
-  ordinances: "",
-  speakers: "Brother James Ortiz | Gratitude in every season\nSister Hannah Brooks | The Savior’s birth and mission\nBishop Daniel Carter | Closing remarks",
-  closingHymn: "152 | God Be with You Till We Meet Again",
-  benediction: "Brother Samuel Lee",
-  announcements: "Ward Christmas party | Bring a dessert to share. | 2026-12-19 18:00-20:00 | Cultural hall\nSubmit to the Savior | Service project sign-ups are on the table in the foyer.\nTithing settlement | The bishopric is available Sundays after church. Please schedule with the executive secretary.",
-  leadership: "Bishop | Daniel Carter\nFirst Counselor | Paul Hernandez\nSecond Counselor | Kevin Tran\nExecutive Secretary | Mark Dunn\nRelief Society President | Laura Whitman\nElders Quorum President | Chris Alvarez\nYoung Women President | Jenna Ross\nPrimary President | Beth Morgan",
-  schedule: "9:00 am | Sacrament meeting\n10:20 am | Sunday School\n11:10 am | Priesthood and Relief Society",
-  updated: "2026-12-12"
+  "ward": "Rockwood Ward",
+  "stake": "Knoxville Tennessee  Stake",
+  "date": "2026-12-13",
+  "theme": "Views on Christmas",
+  "presiding": "Bishop Jeff Cravens",
+  "conducting": "Bishop Jeff Cravens",
+  "chorister": "Annette Smith",
+  "organist": "Ammon Hardy",
+  "openingHymn": "2 | The Spirit of God",
+  "invocation": "by invitation",
+  "business": "Release and sustaining of ward members, and other ward business.",
+  "sacramentHymn": "169 | As Now We Take the Sacrament",
+  "middleType": "Intermediate hymn",
+  "middle": "86 | How Great Thou Art",
+  "middlePerformer": "",
+  "meetingType": "auto",
+  "ordinances": "",
+  "speakers": "Brother James Ortiz | Gratitude in every season\nSister Hannah Brooks | The Savior’s birth and mission\nBishop Daniel Carter | Closing remarks",
+  "closingHymn": "152 | God Be with You Till We Meet Again",
+  "benediction": "by invitation",
+  "announcements": "Ward Christmas party | Sign-up sheets in foiyer. | 2026-12-19 18:00-20:00 | Rockwood Ward Building\nSubmit to the Savior | Service project sign-ups are on the table in the foyer.\nTithing settlement | The bishopric is available Sundays after church. Please schedule with the executive secretary.",
+  "leadership": "Bishop | Jeff Cravens\nFirst Counselor | Dave Seegmiller\nSecond Counselor | Gary McConaghy\nExecutive Secretary | Josh Sanders\nRelief Society President | Teri Heineke\nElders Quorum President | Cache Craig\nYoung Women President | Morgan Groves\nPrimary President | Emi Bass",
+  "schedule": "10:00 am | Sacrament meeting\n11:05 am | Sunday School\n11:35 am | Priesthood and Relief Society",
+  "updated": "2026-12-13"
 };
-
-const KEY = "ward-program-edits-v1";
-let D = Object.assign({}, PUBLISHED);
-try { const s = localStorage.getItem(KEY); if (s) D = Object.assign({}, PUBLISHED, JSON.parse(s)); } catch(e) {}
-
-const $ = (s, r=document) => r.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const lines = t => String(t||"").split("\n").map(l => l.trim()).filter(Boolean);
-const pair = l => { const i = l.indexOf("|"); return i < 0 ? [l.trim(), ""] : [l.slice(0,i).trim(), l.slice(i+1).trim()]; };
-const fmtDate = iso => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"}); };
-
-function hymn(v){
-  const [n,t] = pair(v);
-  if (!t && !n) return "";
-  return t ? `<span class="hn">#${esc(n)}</span>${esc(t)}` : esc(n);
-}
-function step(what, who, detail, note){
-  return `<li class="item"><p class="what">${esc(what)}</p>${who?`<p class="who">${esc(who)}</p>`:""}${detail?`<p class="detail">${detail}</p>`:""}${note?`<p class="note">${esc(note)}</p>`:""}</li>`;
-}
-
-/* ---------- events: calendar + text sharing ---------- */
-let EVENTS = [];
-const pad = n => String(n).padStart(2,"0");
-const dOnly = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;
-const dTime = d => `${dOnly(d)}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-const isoT = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
-const icsEsc = s => String(s||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
-
-function parseWhen(w){
-  const m = String(w||"").trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?(?:\s*-\s*(\d{1,2}):(\d{2}))?$/);
-  if (!m) return null;
-  const y=+m[1], mo=+m[2]-1, d=+m[3];
-  const allDay = m[4] === undefined;
-  const start = new Date(y, mo, d, allDay?0:+m[4], allDay?0:+m[5]);
-  let end, hasEnd = false;
-  if (allDay) end = new Date(y, mo, d+1);
-  else if (m[6] !== undefined) { end = new Date(y, mo, d, +m[6], +m[7]); if (end <= start) end.setDate(end.getDate()+1); hasEnd = true; }
-  else end = new Date(start.getTime() + 3600000);
-  return {start, end, allDay, hasEnd};
-}
-function parseAnn(l){
-  const p = l.split("|").map(s => s.trim());
-  const e = {title:p[0]||"", details:p[1]||"", when:p[2]||"", where:p[3]||""};
-  e.t = parseWhen(e.when);
-  return e;
-}
-function whenText(e){
-  if (!e.t) return e.when;
-  let s = e.t.start.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
-  if (!e.t.allDay) {
-    const tf = {hour:"numeric",minute:"2-digit"};
-    s += " at " + e.t.start.toLocaleTimeString(undefined,tf);
-    if (e.t.hasEnd) s += " to " + e.t.end.toLocaleTimeString(undefined,tf);
-  }
-  return s;
-}
-function pageLink(){ return location.href.split("#")[0] + "#news"; }
-function shareText(e){
-  const w = whenText(e);
-  return [e.title, [w, e.where].filter(Boolean).join(", "), e.details, (D.ward ? D.ward + " program: " : "") + pageLink()].filter(Boolean).join("\n");
-}
-function calLinks(e){
-  const t = e.t, loc = e.where, desc = e.details;
-  const g = "https://calendar.google.com/calendar/render?action=TEMPLATE"
-    + "&text=" + encodeURIComponent(e.title)
-    + "&dates=" + (t.allDay ? dOnly(t.start)+"/"+dOnly(t.end) : dTime(t.start)+"/"+dTime(t.end))
-    + "&details=" + encodeURIComponent(desc)
-    + "&location=" + encodeURIComponent(loc);
-  const o = "https://outlook.live.com/calendar/0/deeplink/compose?path=%2Fcalendar%2Faction%2Fcompose&rru=addevent"
-    + "&subject=" + encodeURIComponent(e.title)
-    + "&startdt=" + encodeURIComponent(isoT(t.start))
-    + "&enddt=" + encodeURIComponent(isoT(t.end))
-    + (t.allDay ? "&allday=true" : "")
-    + "&body=" + encodeURIComponent(desc)
-    + "&location=" + encodeURIComponent(loc);
-  return {g, o};
-}
-function downloadIcs(e){
-  const t = e.t;
-  const rows = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Ward Program//EN","BEGIN:VEVENT",
-    "UID:" + dOnly(t.start) + "-" + Math.abs([...e.title].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7)) + "@ward-program",
-    "DTSTAMP:" + dTime(new Date()),
-    t.allDay ? "DTSTART;VALUE=DATE:" + dOnly(t.start) : "DTSTART:" + dTime(t.start),
-    t.allDay ? "DTEND;VALUE=DATE:" + dOnly(t.end) : "DTEND:" + dTime(t.end),
-    "SUMMARY:" + icsEsc(e.title),
-    "DESCRIPTION:" + icsEsc(e.details),
-    "LOCATION:" + icsEsc(e.where),
-    "END:VEVENT","END:VCALENDAR"];
-  try {
-    const blob = new Blob([rows.join("\r\n")], {type:"text/calendar"});
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = (e.title.replace(/[^\w]+/g,"-").replace(/^-|-$/g,"") || "event") + ".ics";
-    document.body.appendChild(a); a.click(); a.remove();
-  } catch(err) {}
-}
-function annCard(e, i){
-  const when = e.t ? whenText(e) : e.when;
-  const line = [when, e.where].filter(Boolean).join(", ");
-  const sms = "sms:?&body=" + encodeURIComponent(shareText(e));
-  return `<div class="card" data-i="${i}"><h3>${esc(e.title)}</h3>`
-    + (line ? `<p class="when">${esc(line)}</p>` : "")
-    + (e.details ? `<p>${esc(e.details)}</p>` : "")
-    + `<div class="acts">`
-    + `<a class="act" data-act="sms" href="${sms}">Send as text</a>`
-    + (navigator.share ? `<button class="act" type="button" data-act="share">Share</button>` : "")
-    + `<button class="act" type="button" data-act="copy">Copy</button>`
-    + `</div></div>`;
-}
-
-function isFast(){
-  if (D.meetingType === "testimony") return true;
-  if (D.meetingType === "regular") return false;
-  const d = new Date(D.date + "T12:00:00");
-  return !isNaN(d) && d.getDay() === 0 && d.getDate() <= 7;
-}
-
-function render(){
-  $("#hWard").textContent = [D.ward, D.stake].filter(Boolean).join(", ");
-  $("#hDate").textContent = fmtDate(D.date);
-  $("#hTitle").textContent = isFast() ? "Fast and testimony meeting" : "Sacrament meeting";
-  const th = $("#hTheme"); th.hidden = !D.theme; th.textContent = D.theme;
-  $("#fUpdated").textContent = D.updated ? fmtDate(D.updated) : "";
-  document.title = `Sacrament meeting, ${D.date}`;
-
-  const leaders = [["Presiding",D.presiding],["Conducting",D.conducting],["Chorister",D.chorister],["Organist",D.organist]]
-    .filter(x => x[1]).map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join("");
-
-  const spk = lines(D.speakers).map(pair);
-  const spkHtml = spk.length ? `<li class="item"><p class="what">Speakers</p><ul class="spk">${spk.map(([n,t]) =>
-      `<li><b>${esc(n)}</b>${t?`<span class="topic">${esc(t)}</span>`:""}</li>`).join("")}</ul></li>` : "";
-
-  let middle = "";
-  if (D.middle || D.middlePerformer) {
-    const isHymn = D.middleType === "Intermediate hymn";
-    middle = step(D.middleType || "Musical number", D.middlePerformer, D.middle ? hymn(D.middle) : "");
-  }
-
-  // Speakers are split around the musical number: first speakers, then the number, then the final speaker.
-  let body;
-  if (spk.length > 1 && middle) {
-    const first = spk.slice(0, -1), last = spk[spk.length-1];
-    const mk = arr => `<li class="item"><p class="what">Speaker${arr.length>1?"s":""}</p><ul class="spk">${arr.map(([n,t]) =>
-      `<li><b>${esc(n)}</b>${t?`<span class="topic">${esc(t)}</span>`:""}</li>`).join("")}</ul></li>`;
-    body = mk(first) + middle + mk([last]);
-  } else {
-    body = spkHtml + middle;
-  }
-  if (isFast()) {
-    body = step("Bearing of testimonies", "Open to all members", "Members are invited to share brief testimonies of Jesus Christ.", "Please keep testimonies short so that many can participate.");
-  }
-  const ord = D.ordinances ? step("Ordinances", "", esc(D.ordinances)) : "";
-
-  $("#program").innerHTML = `
-    ${isFast() ? `<div class="card"><h3>Fast Sunday</h3><p>Members are invited to fast and to give a generous fast offering to help those in need.</p></div>` : ""}
-    ${leaders ? `<div class="leaders">${leaders}</div>` : ""}
-    <ol class="order">
-      ${step("Welcome and announcements", D.conducting, "")}
-      ${D.openingHymn ? step("Opening hymn", "", hymn(D.openingHymn)) : ""}
-      ${D.invocation ? step("Invocation", D.invocation, "") : ""}
-      ${D.business ? step("Ward business", "", esc(D.business)) : ""}
-      ${D.sacramentHymn ? step("Sacrament hymn", "", hymn(D.sacramentHymn)) : ""}
-      <li class="item sacrament"><p class="what">The sacrament</p><p class="who">Administration of the sacrament</p><p class="note">Please take a moment for quiet reflection while the sacrament is blessed and passed.</p></li>
-      ${ord}${body}
-      ${D.closingHymn ? step("Closing hymn", "", hymn(D.closingHymn)) : ""}
-      ${D.benediction ? step("Benediction", D.benediction, "") : ""}
-    </ol>
-    <p class="links">Find hymns and lyrics in the <a href="https://www.churchofjesuschrist.org/study" target="_blank" rel="noopener">Gospel Library</a>.</p>`;
-
-  EVENTS = lines(D.announcements).map(parseAnn);
-  $("#news").innerHTML = `<h2>Upcoming activities</h2>` + (EVENTS.length
-    ? EVENTS.map(annCard).join("")
-    : `<p class="empty">No upcoming activities posted.</p>`);
-
-  const lead = lines(D.leadership).map(pair), sch = lines(D.schedule).map(pair);
-  $("#ward").innerHTML = `
-    <h2>Sunday schedule</h2>
-    ${sch.length ? `<ul class="rows">${sch.map(([a,b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join("")}</ul>` : `<p class="empty">No schedule posted.</p>`}
-    <h2 class="gap">Ward leadership</h2>
-    ${lead.length ? `<ul class="rows">${lead.map(([a,b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join("")}</ul>` : `<p class="empty">No leadership listed.</p>`}`;
-}
-
-/* ---------- tabs ---------- */
-const TABS = ["program","news","ward"];
-function showTab(name){
-  if (!TABS.includes(name)) name = "program";
-  TABS.forEach(t => {
-    $("#"+t).hidden = t !== name;
-    $("#t-"+t).setAttribute("aria-selected", t === name ? "true" : "false");
-  });
-}
-document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => {
-  showTab(b.dataset.tab);
-  try { history.replaceState(null, "", "#" + b.dataset.tab); } catch(e) { location.hash = b.dataset.tab; }
-  window.scrollTo({top:0});
-}));
-window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
-
-/* ---------- editor ---------- */
-const FIELDS = [
-  ["This week", [["ward","Ward name"],["stake","Stake name"],["date","Date","date"],["updated","Last updated","date"],["theme","Theme or thought (optional)"]]],
-  ["Leaders and music", [["presiding","Presiding"],["conducting","Conducting"],["chorister","Chorister"],["organist","Organist"]]],
-  ["Program", [["meetingType","Meeting type","choice"],["openingHymn","Opening hymn (number | title)"],["invocation","Invocation"],["business","Ward business"],["sacramentHymn","Sacrament hymn (number | title)"],["ordinances","Baby blessings, confirmations, etc. (optional)"],
-     ["middleType","Musical number type","select"],["middle","Hymn (number | title) or musical number. Not shown in fast and testimony meetings."],["middlePerformer","Performed by (optional)"],
-     ["speakers","Speakers (one per line: Name | Topic). Not shown in fast and testimony meetings.","area"],["closingHymn","Closing hymn (number | title)"],["benediction","Benediction"]]],
-  ["Upcoming activities", [["announcements","One per line: Title | Details | Date and time | Place. Date format example: 2026-12-19 18:00-20:00. Date and place are optional.","area"]]],
-  ["Ward info", [["schedule","Schedule (one per line: Time | Meeting)","area"],["leadership","Leadership (one per line: Calling | Name)","area"]]]
-];
-function buildForm(){
-  $("#form").innerHTML = FIELDS.map(([g, fs]) => `<fieldset><legend>${g}</legend>${fs.map(([k,l,t]) => {
-    const id = "f_"+k, v = esc(D[k] ?? "");
-    if (t === "area") return `<label for="${id}">${l}<textarea id="${id}" data-k="${k}">${v}</textarea></label>`;
-    if (t === "choice") return `<label for="${id}">${l}<select id="${id}" data-k="${k}">${[["auto","Automatic (first Sunday is fast and testimony)"],["regular","Regular sacrament meeting"],["testimony","Fast and testimony meeting"]].map(([v,n]) => `<option value="${v}"${D[k]===v?" selected":""}>${n}</option>`).join("")}</select></label>`;
-    if (t === "select") return `<label for="${id}">${l}<input type="text" id="${id}" data-k="${k}" value="${v}" list="mt"></label>`;
-    return `<label for="${id}">${l}<input type="${t==="date"?"date":"text"}" id="${id}" data-k="${k}" value="${v}"></label>`;
-  }).join("")}</fieldset>`).join("") + `<datalist id="mt"><option value="Intermediate hymn"><option value="Musical number"><option value="Special musical number"></datalist>`;
-  document.querySelectorAll("#form [data-k]").forEach(el => el.addEventListener("input", () => {
-    D[el.dataset.k] = el.value;
-    try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e) {}
-    render();
-  }));
-}
-function setMsg(t){ $("#msg").textContent = t; }
-
-$("#editBtn").addEventListener("click", () => { buildForm(); $("#editor").hidden = false; $("#editor").scrollIntoView({behavior:"smooth"}); });
-$("#closeBtn").addEventListener("click", () => { $("#editor").hidden = true; window.scrollTo({top:0,behavior:"smooth"}); });
-$("#resetBtn").addEventListener("click", () => {
-  D = Object.assign({}, PUBLISHED);
-  try { localStorage.removeItem(KEY); } catch(e) {}
-  buildForm(); render(); setMsg("Back to the published program.");
-});
-$("#copyBtn").addEventListener("click", async () => {
-  const text = "const PUBLISHED = " + JSON.stringify(D, null, 2) + ";";
-  const box = $("#exportBox");
-  box.value = text;
-  try { await navigator.clipboard.writeText(text); setMsg("Copied. Send this to whoever maintains the page."); box.style.display = "none"; }
-  catch(e) { box.style.display = "block"; box.select(); setMsg("Select all the text below and copy it."); }
-});
-
-$("#news").addEventListener("click", async ev => {
-  const b = ev.target.closest("[data-act]");
-  if (!b) return;
-  const card = b.closest(".card");
-  const e = card && EVENTS[+card.dataset.i];
-  if (!e) return;
-  const act = b.dataset.act;
-  if (act === "cal") {
-    const m = card.querySelector(".calmenu");
-    m.hidden = !m.hidden;
-    b.setAttribute("aria-expanded", String(!m.hidden));
-  } else if (act === "ics") {
-    downloadIcs(e);
-  } else if (act === "copy") {
-    try { await navigator.clipboard.writeText(shareText(e)); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1800); }
-    catch(err) { b.textContent = "Couldn’t copy"; }
-  } else if (act === "share") {
-    try { await navigator.share({title: e.title, text: shareText(e)}); } catch(err) {}
-  }
-});
-
 render();
 showTab(location.hash.slice(1));
 </script>
